@@ -212,26 +212,30 @@
       ask('現在のデータをこのファイルの内容で置き換えます。', () => { data = d; save(); render(); say('読み込みました'); });
     }).catch(err => say('読み込めませんでした：' + err.message, true));
   };
-  // 在庫CSV：カテゴリ,商品名,在庫数（1行目の見出しは自動で読み飛ばす）
+  // 在庫CSV：「カテゴリ,商品名,在庫数」の3列、または旧シート1枚ずつの「商品名,在庫数」の2列（カテゴリはファイル名）。複数ファイル可
   $('#btnCsv').onclick = () => $('#fileCsv').click();
   $('#fileCsv').onchange = e => {
-    const f = e.target.files[0]; if (!f) return;
-    const rd = f.text(); e.target.value = '';
-    rd.then(t => {
-      let n = 0, bad = [];
-      t.replace(/^﻿/, '').split(/\r?\n/).forEach((line, i) => {
-        if (!line.trim()) return;
-        const [c, name, s] = line.split(',').map(x => x.trim());
-        const v = toInt(s || '');
-        if (v === null) { if (i > 0) bad.push(i + 1); return; }
+    const files = [...e.target.files]; if (!files.length) return;
+    const reads = files.map(f => f.text().then(t => ({ file: f.name.replace(/\.[^.]+$/, '').trim(), rows: L.parseCsv(t) })));
+    e.target.value = '';
+    Promise.all(reads).then(list => {
+      let n = 0; const bad = [];
+      list.forEach(({ file, rows }) => rows.forEach((r, i) => {
+        const cells = r.map(x => String(x).trim());
+        if (cells.every(x => !x)) return;
+        const three = cells.length >= 3 && cells[2] !== '';
+        const c = three ? cells[0] : file, name = three ? cells[1] : cells[0], v = toInt(three ? cells[2] : (cells[1] || ''));
+        if (!c || !name || name.includes('/') || c.includes('/')) { if (i > 0) bad.push(`${file} ${i + 1}行目`); return; }
+        if (v === null) { if (i > 0) bad.push(`${file} ${i + 1}行目`); return; }   // 見出し行は読み飛ばす
         let cat = data.categories.find(x => x.name === c);
         if (!cat) { cat = { name: c, items: [] }; data.categories.push(cat); }
         const it = cat.items.find(x => x.name === name);
         if (it) it.stock = v; else cat.items.push({ name, stock: v });
         n++;
-      });
-      save(); render(); say(`${n}件を取り込みました` + (bad.length ? `（${bad.join(',')}行目は数量が不正のため読み飛ばし）` : ''), bad.length > 0);
-    });
+      }));
+      save(); render();
+      say(`${n}件を取り込みました` + (bad.length ? `（読み飛ばし：${bad.slice(0, 5).join('、')}${bad.length > 5 ? '…' : ''}）` : ''), bad.length > 0 || n === 0);
+    }).catch(err => say('読み込めませんでした：' + err.message, true));
   };
   // 取引先CSV：ファイル名＝取引先名。シートを1枚ずつCSVで保存したものを、複数まとめて取り込める
   $('#btnPCsv').onclick = () => $('#filePCsv').click();
