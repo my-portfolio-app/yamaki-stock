@@ -196,11 +196,33 @@
     });
   }
 
-  // ---------- バックアップ ----------
-  $('#btnExport').onclick = () => {
+  // ---------- バックアップ（CSV書き出し。在庫CSV取込・取引先CSV取込でそのまま戻せる） ----------
+  const csvCell = v => { v = String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const csvText = rows => '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  function download(name, text) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-    a.download = 'yamaki-stock-' + L.fmt(today()) + '.json'; a.click(); URL.revokeObjectURL(a.href);
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 1000);
+  }
+  $('#btnExport').onclick = () => {
+    const day = L.fmt(today()), files = [];
+    const stock = [];
+    data.categories.forEach(c => c.items.forEach(it => stock.push([c.name, it.name, it.stock])));
+    files.push(['在庫_' + day + '.csv', csvText(stock)]);
+    const months = L.monthsOf(per());
+    data.partners.forEach(p => {
+      const names = p.items.map(k => k.slice(k.indexOf('/') + 1));
+      const rows = [];
+      months.forEach(m => {
+        const ds = L.datesBetween(per().start, per().end).filter(d => d.startsWith(m));
+        if (rows.length) rows.push([]);
+        rows.push(['', ...ds]);
+        p.items.forEach((k, i) => rows.push([names[i], ...ds.map(d => { const q = (p.qty[k] || {})[d]; return q ? q : ''; })]));
+      });
+      files.push([p.name.replace(/[\\/:*?"<>|]/g, '_') + '.csv', csvText(rows)]);
+    });
+    files.forEach((f, i) => setTimeout(() => download(f[0], f[1]), i * 400));
+    say(`${files.length}個のCSVを書き出しました（在庫1個＋取引先${files.length - 1}個）。取り込みで戻せます`);
   };
   // 在庫CSV：「カテゴリ,商品名,在庫数」の3列、または旧シート1枚ずつの「商品名,在庫数」の2列（カテゴリはファイル名）。複数ファイル可
   $('#btnCsv').onclick = () => $('#fileCsv').click();
