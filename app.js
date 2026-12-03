@@ -202,16 +202,6 @@
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     a.download = 'yamaki-stock-' + L.fmt(today()) + '.json'; a.click(); URL.revokeObjectURL(a.href);
   };
-  $('#btnImport').onclick = () => $('#fileJson').click();
-  $('#fileJson').onchange = e => {
-    const f = e.target.files[0]; if (!f) return;
-    const rd = f.text(); e.target.value = '';
-    rd.then(t => {
-      const d = JSON.parse(t);
-      if (!Array.isArray(d.categories) || !Array.isArray(d.partners)) throw new Error('形式が違います');
-      ask('現在のデータをこのファイルの内容で置き換えます。', () => { data = d; save(); render(); say('読み込みました'); });
-    }).catch(err => say('読み込めませんでした：' + err.message, true));
-  };
   // 在庫CSV：「カテゴリ,商品名,在庫数」の3列、または旧シート1枚ずつの「商品名,在庫数」の2列（カテゴリはファイル名）。複数ファイル可
   $('#btnCsv').onclick = () => $('#fileCsv').click();
   $('#fileCsv').onchange = e => {
@@ -277,6 +267,11 @@
     }).catch(err => say('読み込めませんでした：' + err.message, true));
   };
   $('#btnUndo').onclick = undoDeduction;
+  // 更新：保存済みのデータを読み直して、表示中のタブを描き直す（日付が変わっていれば引き落としの確認も出す）
+  $('#btnRefresh').onclick = () => {
+    const act = document.activeElement; if (act && act.blur) act.blur();   // 入力中の値を先に保存する
+    data = load(); render(); runDeduction(); say('更新しました');
+  };
 
   // ---------- 全体 ----------
   document.querySelectorAll('#parentTabs button').forEach(b => b.onclick = () => {

@@ -13,13 +13,12 @@
     <button data-tab="inventory" class="active">在庫管理</button>
     <button data-tab="partner">取引先一覧</button>
   </nav>
+  <button id="btnRefresh">更新</button>
   <div class="tools">
     <button id="btnExport">バックアップ書き出し</button>
-    <button id="btnImport">読み込み</button>
     <button id="btnCsv">在庫CSV取込</button>
     <button id="btnPCsv">取引先CSV取込</button>
     <button id="btnUndo">直前の引き落としを取り消す</button>
-    <input type="file" id="fileJson" accept=".json" hidden>
     <input type="file" id="fileCsv" accept=".csv,.txt" multiple hidden>
     <input type="file" id="filePCsv" accept=".csv,.txt" multiple hidden>
   </div>
