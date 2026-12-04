@@ -71,15 +71,15 @@
     const cat = data.categories.find(c => c.name === ui.cat);
     let h = '<div class="tabs">' + data.categories.map(c =>
       `<button data-cat="${esc(c.name)}" class="${c.name === ui.cat ? 'active ' : ''}${catNeg(c) ? 'neg' : ''}">${esc(c.name)}</button>`).join('') +
-      '<button id="addCat">＋追加</button></div>';
+      '<button id="addCat" class="ghost">＋ カテゴリ追加</button></div>';
     if (cat) {
-      h += `<div class="bar"><button id="addItem">＋商品を追加</button><button id="delCat">このカテゴリを削除</button></div>
+      h += `<div class="bar"><button id="addItem" class="primary">＋ 商品を追加</button><button id="delCat" class="danger">このカテゴリを削除</button></div>
       <table><tr><th>商品名</th><th class="num">在庫数</th><th class="num">総数</th><th class="num">差引</th><th></th></tr>` +
         cat.items.map((it, i) => {
           const t = total(keyOf(cat.name, it)), d = it.stock - t;
           return `<tr data-i="${i}" class="${d < 0 ? 'neg' : ''}"><td>${esc(it.name)}</td>
           <td class="num"><input type="number" class="stock" min="0" step="1" value="${it.stock}"></td>
-          <td class="num t">${t}</td><td class="num d">${d}</td><td><button class="del">削除</button></td></tr>`;
+          <td class="num t">${t}</td><td class="num d">${d}</td><td><button class="del danger sm">削除</button></td></tr>`;
         }).join('') + '</table>';
     }
     $('#view').innerHTML = h;
@@ -138,10 +138,10 @@
     const partner = data.partners.find(p => p.name === ui.partner);
     const dates = L.datesBetween(per().start, per().end).filter(d => d.startsWith(ui.month));
 
-    let h = '<div class="bar"><button id="addPartner">＋取引先を追加</button>' +
-      (isTotal ? '' : '<button id="addPItem">＋商品を追加</button><button id="delPartner">この取引先を削除</button>') + '</div>';
-    h += '<div class="tabs">' + names.map(n => `<button data-p="${esc(n)}" class="${n === ui.partner ? 'active' : ''}">${esc(n)}</button>`).join('') + '</div>';
-    h += '<div class="tabs">' + months.map(m => `<button data-m="${m}" class="${m === ui.month ? 'active' : ''}">${m.slice(0, 4)}年${Number(m.slice(5))}月</button>`).join('') + '</div>';
+    let h = '<div class="bar"><button id="addPartner" class="primary">＋ 取引先を追加</button>' +
+      (isTotal ? '' : '<button id="addPItem" class="primary">＋ 商品を追加</button><button id="delPartner" class="danger">この取引先を削除</button>') + '</div>';
+    h += '<div class="tabs pills">' + names.map(n => `<button data-p="${esc(n)}" class="${n === ui.partner ? 'active' : ''}">${esc(n)}</button>`).join('') + '</div>';
+    h += '<div class="tabs seg">' + months.map(m => `<button data-m="${m}" class="${m === ui.month ? 'active' : ''}">${m.slice(0, 4)}年${Number(m.slice(5))}月</button>`).join('') + '</div>';
 
     const head = '<tr><th>商品名</th>' + dates.map(d => { const x = dateHead(d); return `<th class="${x.cls}">${x.label}</th>`; }).join('') + '</tr>';
     const colCls = d => { const w = L.parse(d).getDay(); return (w === 0 || L.holidayName(d)) ? 'sun' : w === 6 ? 'sat' : ''; };
@@ -289,6 +289,9 @@
     }).catch(err => say('読み込めませんでした：' + err.message, true));
   };
   $('#btnUndo').onclick = undoDeduction;
+  // データ操作メニュー：項目を押したら閉じる／外をクリックしても閉じる
+  document.querySelectorAll('#dataMenu .pop button').forEach(b => b.addEventListener('click', () => { $('#dataMenu').open = false; }));
+  document.addEventListener('click', e => { const m = $('#dataMenu'); if (m.open && !m.contains(e.target)) m.open = false; });
   // 更新：保存済みのデータを読み直して、表示中のタブを描き直す（日付が変わっていれば引き落としの確認も出す）
   $('#btnRefresh').onclick = () => {
     const act = document.activeElement; if (act && act.blur) act.blur();   // 入力中の値を先に保存する

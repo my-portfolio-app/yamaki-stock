@@ -8,17 +8,23 @@
 </head>
 <body>
 <header>
-  <h1>やまき 在庫管理</h1>
-  <nav id="parentTabs">
+  <div class="brand"><span class="logo">🥬</span><h1>やまき 在庫管理</h1></div>
+  <nav id="parentTabs" class="seg">
     <button data-tab="inventory" class="active">在庫管理</button>
     <button data-tab="partner">取引先一覧</button>
   </nav>
-  <button id="btnRefresh">更新</button>
-  <div class="tools">
-    <button id="btnExport">CSV書き出し（バックアップ）</button>
-    <button id="btnCsv">在庫CSV取込</button>
-    <button id="btnPCsv">取引先CSV取込</button>
-    <button id="btnUndo">直前の引き落としを取り消す</button>
+  <div class="right">
+    <button id="btnRefresh" class="primary">↻ 更新</button>
+    <details class="menu" id="dataMenu">
+      <summary>データ操作</summary>
+      <div class="pop">
+        <button id="btnCsv">在庫CSV取込</button>
+        <button id="btnPCsv">取引先CSV取込</button>
+        <button id="btnExport">CSV書き出し（バックアップ）</button>
+        <hr>
+        <button id="btnUndo" class="danger">直前の引き落としを取り消す</button>
+      </div>
+    </details>
     <input type="file" id="fileCsv" accept=".csv,.txt" multiple hidden>
     <input type="file" id="filePCsv" accept=".csv,.txt" multiple hidden>
   </div>
