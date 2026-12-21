@@ -7,7 +7,7 @@
 
   // ---------- データ ----------
   let data = load();
-  let ui = { tab: 'inventory', cat: null, partner: '総数管理', month: null };
+  let ui = { tab: 'inventory', cat: null, partner: '総数管理', month: null, tcat: null };
 
   function blank() { return { categories: DEFAULT_CATS.map(n => ({ name: n, items: [] })), partners: [], deductedUntil: null }; }
   function load() {
@@ -73,14 +73,18 @@
       `<button data-cat="${esc(c.name)}" class="${c.name === ui.cat ? 'active ' : ''}${catNeg(c) ? 'neg' : ''}">${esc(c.name)}</button>`).join('') +
       '<button id="addCat" class="ghost">＋ カテゴリ追加</button></div>';
     if (cat) {
-      h += `<div class="bar"><button id="addItem" class="primary">＋ 商品を追加</button><button id="delCat" class="danger">このカテゴリを削除</button></div>
-      <table><tr><th>商品名</th><th class="num">在庫数</th><th class="num">総数</th><th class="num">差引</th><th></th></tr>` +
-        cat.items.map((it, i) => {
-          const t = total(keyOf(cat.name, it)), d = it.stock - t;
-          return `<tr data-i="${i}" class="${d < 0 ? 'neg' : ''}"><td>${esc(it.name)}</td>
+      h += `<div class="bar"><button id="addItem" class="primary">＋ 商品を追加</button><button id="delCat" class="danger">このカテゴリを削除</button></div>`;
+      const row = (it, i) => {
+        const t = total(keyOf(cat.name, it)), d = it.stock - t;
+        return `<tr data-i="${i}" class="${d < 0 ? 'neg' : ''}"><td>${esc(it.name)}</td>
           <td class="num"><input type="number" class="stock" min="0" step="1" value="${it.stock}"></td>
           <td class="num t">${t}</td><td class="num d">${d}</td><td><button class="del danger sm">削除</button></td></tr>`;
-        }).join('') + '</table>';
+      };
+      const head = '<tr><th>商品名</th><th class="num">在庫数</th><th class="num">総数</th><th class="num">差引</th><th></th></tr>';
+      const idx = cat.items.map((_, i) => i), cols = cat.items.length >= 10 ? 2 : 1, per2 = Math.ceil(idx.length / cols);
+      h += '<div class="cols">';
+      for (let c = 0; c < cols; c++) h += `<table>${head}` + idx.slice(c * per2, (c + 1) * per2).map(i => row(cat.items[i], i)).join('') + '</table>';
+      h += '</div>';
     }
     $('#view').innerHTML = h;
     document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { ui.cat = b.dataset.cat; render(); });
@@ -146,12 +150,11 @@
     const head = '<tr><th>商品名</th>' + dates.map(d => { const x = dateHead(d); return `<th class="${x.cls}">${x.label}</th>`; }).join('') + '</tr>';
     const colCls = d => { const w = L.parse(d).getDay(); return (w === 0 || L.holidayName(d)) ? 'sun' : w === 6 ? 'sat' : ''; };
     if (isTotal) {
-      data.categories.forEach(c => {
-        const items = c.items.filter(it => dates.some(d => L.dayTotal(data.partners, keyOf(c.name, it), d)) || true);
-        if (!items.length) return;
-        h += `<details><summary>${esc(c.name)}</summary><div class="scroll"><table>${head}` + items.map(it =>
-          `<tr><td>${esc(it.name)}</td>` + dates.map(d => { const n = L.dayTotal(data.partners, keyOf(c.name, it), d); return `<td class="num ${colCls(d)}">${n || ''}</td>`; }).join('') + '</tr>').join('') + '</table></div></details>';
-      });
+      if (!data.categories.some(c => c.name === ui.tcat)) ui.tcat = data.categories[0] && data.categories[0].name;
+      h += '<div class="tabs pills">' + data.categories.map(c => `<button data-tc="${esc(c.name)}" class="${c.name === ui.tcat ? 'active' : ''}">${esc(c.name)}</button>`).join('') + '</div>';
+      const c = data.categories.find(x => x.name === ui.tcat);
+      if (c) h += `<div class="scroll"><table>${head}` + c.items.map(it =>
+        `<tr><td>${esc(it.name)}</td>` + dates.map(d => { const n = L.dayTotal(data.partners, keyOf(c.name, it), d); return `<td class="num ${colCls(d)}">${n || ''}</td>`; }).join('') + '</tr>').join('') + '</table></div>';
     } else {
       const order = k => allKeys().indexOf(k);
       const items = partner.items.slice().sort((a, b) => order(a) - order(b));
@@ -164,6 +167,7 @@
     }
     $('#view').innerHTML = h;
     document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { ui.partner = b.dataset.p; render(); });
+    document.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { ui.tcat = b.dataset.tc; render(); });
     document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { ui.month = b.dataset.m; render(); });
     $('#addPartner').onclick = () => ask('<label>取引先名<input id="v" type="text"></label>', () => {
       const n = $('#v').value.trim();

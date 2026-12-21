@@ -1,13 +1,8 @@
 :root {
-  --bg: #f4f6f4; --card: #fff; --ink: #1f2a24; --muted: #6b7a72; --line: #e3e8e4;
+  --bg: #ffffff; --card: #fff; --ink: #1f2a24; --muted: #6b7a72; --line: #e3e8e4;
   --accent: #2e8b57; --accent-d: #236c44; --accent-bg: #e6f4ec;
   --danger: #c93a3a; --danger-bg: #fdeaea; --sat: #2a6bd1; --sun: #c93a3a;
   --head: #f0f4f1; --shadow: 0 1px 2px rgba(20,40,30,.06), 0 4px 14px rgba(20,40,30,.06);
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #151a17; --card: #1e2521; --ink: #e8eeea; --muted: #94a39a; --line: #2d3732;
-    --accent: #3fae73; --accent-d: #5cc58c; --accent-bg: #1f3a2b; --danger: #ef6b6b; --danger-bg: #3a2222;
-    --sat: #6aa3f5; --sun: #ef7d7d; --head: #252e29; --shadow: 0 1px 2px rgba(0,0,0,.3); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; background: var(--bg); color: var(--ink); font-size: 15px; }
@@ -91,3 +86,5 @@ dialog label { display: block; margin: 8px 0; } dialog select, dialog input { wi
 dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 dialog #dOk { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 pre { white-space: pre-wrap; margin: 0; }
+
+.cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
