@@ -200,49 +200,58 @@
     });
   }
 
-  // ---------- バックアップ（CSV書き出し。在庫CSV取込・取引先CSV取込でそのまま戻せる） ----------
-  const csvCell = v => { v = String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const csvText = rows => '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
-  function download(name, text) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
-    a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 1000);
+  // ---------- Excelの書き出し（自動バックアップ用）と取込 ----------
+  // 在庫ブック：「在庫」シート（カテゴリ,商品名,在庫数）／取引先ブック：取引先ごとに1シート（月ごとのブロック）
+  const sheetName = (name, used) => {
+    let s = String(name).replace(/[\\/?*\[\]:]/g, '_').slice(0, 31) || '_', n = s, i = 2;
+    while (used.has(n.toLowerCase())) n = s.slice(0, 31 - String(i).length - 1) + '_' + i++;
+    used.add(n.toLowerCase()); return n;
+  };
+  const toBytes = wb => new Uint8Array(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }));
+  function stockBook() {
+    const rows = [['カテゴリ', '商品名', '在庫数']];
+    data.categories.forEach(c => c.items.forEach(it => rows.push([c.name, it.name, it.stock])));
+    const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 10 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '在庫'); return wb;
   }
-  $('#btnExport').onclick = () => {
-    const day = L.fmt(today()), files = [];
-    const stock = [];
-    data.categories.forEach(c => c.items.forEach(it => stock.push([c.name, it.name, it.stock])));
-    files.push(['在庫_' + day + '.csv', csvText(stock)]);
-    const months = L.monthsOf(per());
+  function partnerBook() {
+    const wb = XLSX.utils.book_new(), used = new Set(), months = L.monthsOf(per());
     data.partners.forEach(p => {
-      const names = p.items.map(k => k.slice(k.indexOf('/') + 1));
       const rows = [];
       months.forEach(m => {
         const ds = L.datesBetween(per().start, per().end).filter(d => d.startsWith(m));
         if (rows.length) rows.push([]);
         rows.push(['', ...ds]);
-        p.items.forEach((k, i) => rows.push([names[i], ...ds.map(d => { const q = (p.qty[k] || {})[d]; return q ? q : ''; })]));
+        p.items.forEach(k => rows.push([k.slice(k.indexOf('/') + 1), ...ds.map(d => { const q = (p.qty[k] || {})[d]; return q ? q : ''; })]));
       });
-      files.push([p.name.replace(/[\\/:*?"<>|]/g, '_') + '.csv', csvText(rows)]);
+      const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 28 }];
+      XLSX.utils.book_append_sheet(wb, ws, sheetName(p.name, used));
     });
-    files.forEach((f, i) => setTimeout(() => download(f[0], f[1]), i * 400));
-    say(`${files.length}個のCSVを書き出しました（在庫1個＋取引先${files.length - 1}個）。取り込みで戻せます`);
-  };
-  // 在庫CSV：「カテゴリ,商品名,在庫数」の3列、または旧シート1枚ずつの「商品名,在庫数」の2列（カテゴリはファイル名）。複数ファイル可
+    if (!wb.SheetNames.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([]), '取引先なし');
+    return wb;
+  }
+  // Excelの各シートを、これまでのCSV取込と同じ処理に渡せる行（文字列）にする
+  const sheetsOf = f => f.arrayBuffer().then(buf => {
+    const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+    return wb.SheetNames.map(n => ({ file: f.name, sheet: n, csv: XLSX.utils.sheet_to_csv(wb.Sheets[n], { dateNF: 'yyyy-mm-dd', blankrows: true }) }));
+  });
+  const readBooks = files => Promise.all(files.map(sheetsOf)).then(a => a.flat());
+
+  // 在庫Excel：「カテゴリ,商品名,在庫数」の3列。2列（商品名,在庫数）のシートはシート名をカテゴリにする。複数ファイル可
   $('#btnCsv').onclick = () => $('#fileCsv').click();
   $('#fileCsv').onchange = e => {
     const files = [...e.target.files]; if (!files.length) return;
-    const reads = files.map(f => f.text().then(t => ({ file: f.name.replace(/\.[^.]+$/, '').trim(), rows: L.parseCsv(t) })));
+    const reads = readBooks(files);
     e.target.value = '';
-    Promise.all(reads).then(list => {
+    reads.then(list => {
       let n = 0; const bad = [];
-      list.forEach(({ file, rows }) => rows.forEach((r, i) => {
+      list.forEach(({ sheet, csv }) => L.parseCsv(csv).forEach((r, i) => {
         const cells = r.map(x => String(x).trim());
         if (cells.every(x => !x)) return;
         const three = cells.length >= 3 && cells[2] !== '';
-        const c = three ? cells[0] : file, name = three ? cells[1] : cells[0], v = toInt(three ? cells[2] : (cells[1] || ''));
-        if (!c || !name || name.includes('/') || c.includes('/')) { if (i > 0) bad.push(`${file} ${i + 1}行目`); return; }
-        if (v === null) { if (i > 0) bad.push(`${file} ${i + 1}行目`); return; }   // 見出し行は読み飛ばす
+        const c = three ? cells[0] : sheet, name = three ? cells[1] : cells[0], v = toInt(three ? cells[2] : (cells[1] || ''));
+        if (!c || !name || name.includes('/') || c.includes('/')) { if (i > 0) bad.push(`${sheet} ${i + 1}行目`); return; }
+        if (v === null) { if (i > 0) bad.push(`${sheet} ${i + 1}行目`); return; }   // 見出し行は読み飛ばす
         let cat = data.categories.find(x => x.name === c);
         if (!cat) { cat = { name: c, items: [] }; data.categories.push(cat); }
         const it = cat.items.find(x => x.name === name);
@@ -253,13 +262,13 @@
       say(`${n}件を取り込みました` + (bad.length ? `（読み飛ばし：${bad.slice(0, 5).join('、')}${bad.length > 5 ? '…' : ''}）` : ''), bad.length > 0 || n === 0);
     }).catch(err => say('読み込めませんでした：' + err.message, true));
   };
-  // 取引先CSV：ファイル名＝取引先名。シートを1枚ずつCSVで保存したものを、複数まとめて取り込める
+  // 取引先Excel：シート名＝取引先名。1つのブックに複数シートも、複数ファイルもまとめて取り込める
   $('#btnPCsv').onclick = () => $('#filePCsv').click();
   $('#filePCsv').onchange = e => {
     const files = [...e.target.files]; if (!files.length) return;
-    const reads = files.map(f => f.text().then(t => ({ name: f.name.replace(/\.[^.]+$/, '').trim(), res: L.parsePartnerCsv(t) })));
+    const reads = readBooks(files).then(list => list.map(s => ({ name: s.sheet.trim(), res: L.parsePartnerCsv(s.csv) })));
     e.target.value = '';
-    Promise.all(reads).then(list => {
+    reads.then(list => {
       const plans = [];
       list.forEach(({ name, res }) => {
         if (name.includes('総数管理')) { plans.push({ name, skip: '総数管理は自動集計のため取り込みません' }); return; }
@@ -292,6 +301,44 @@
       });
     }).catch(err => say('読み込めませんでした：' + err.message, true));
   };
+
+  // ---------- 自動バックアップ（毎日最初に開いたとき／更新したとき） ----------
+  // B＝選んだフォルダに「在庫_日付.xlsx」「取引先_日付.xlsx」／C＝ブラウザ内に30日分の履歴
+  const B = window.Backup;
+  const hasData = () => data.categories.some(c => c.items.length) || data.partners.length;
+  function bkBanner(msg, btnText, onBtn) {
+    const el = $('#bk'); el.hidden = !msg; if (!msg) return;
+    $('#bkMsg').textContent = msg; const b = $('#bkBtn'); b.hidden = !btnText; b.textContent = btnText || ''; b.onclick = onBtn || null;
+  }
+  async function backupNow(gesture) {
+    if (!hasData()) return;   // 空のデータでは取らない（取り込み前の空バックアップを防ぐ）
+    const day = L.fmt(today());
+    let r;
+    try { r = await B.run(day, () => JSON.stringify(data), () => ({ '在庫': toBytes(stockBook()), '取引先': toBytes(partnerBook()) }), gesture); }
+    catch (e) { return bkBanner('バックアップに失敗しました：' + e.message); }
+    if (r.need === 'error') bkBanner(r.msg);
+    else if (r.need === 'folder') bkBanner('バックアップ先のフォルダが未設定です。', 'フォルダを選ぶ', chooseFolder);
+    else if (r.need === 'permission') bkBanner('バックアップ先フォルダへの保存に、許可が必要です。', '許可して保存', () => backupNow(true));
+    else if (r.need === 'unsupported') bkBanner('このブラウザはフォルダへの保存に対応していません（Chrome か Edge を使ってください）。ブラウザ内の履歴だけ保存しました。');
+    else bkBanner('');
+    if (r.file || r.snap) say(r.file ? '今日のバックアップを保存しました' : '今日のバックアップ（ブラウザ内）を保存しました');
+  }
+  async function chooseFolder() {
+    if (!B.supported()) return say('このブラウザはフォルダ保存に対応していません（Chrome か Edge を使ってください）', true);
+    try { await B.pickDir(); } catch (e) { if (e.name !== 'AbortError') say('フォルダを選べませんでした：' + e.message, true); return; }
+    if (hasData()) await backupNow(true); else say('バックアップ先を設定しました');
+  }
+  $('#btnFolder').onclick = chooseFolder;
+  $('#btnRestore').onclick = () => B.listSnaps().then(days => {
+    if (!days.length) return say('ブラウザ内の履歴はまだありません', true);
+    ask('<label>戻す日付（その日の最初に開いたときの状態）<select id="rd">' + days.map(d => `<option>${d}</option>`).join('') + '</select></label>' +
+      '<p>今のデータは、選んだ日のデータに置き換わります。</p>', () => {
+      const day = $('#rd').value;
+      B.getSnap(day).then(j => {
+        data = JSON.parse(j); save(); render(); say(`${day} の状態に戻しました（次回起動時に引き落とし確認が出ることがあります）`);
+      }).catch(err => say('戻せませんでした：' + err.message, true));
+    });
+  }).catch(err => say('履歴を読めませんでした：' + err.message, true));
   $('#btnUndo').onclick = undoDeduction;
   // データ操作メニュー：項目を押したら閉じる／外をクリックしても閉じる
   document.querySelectorAll('#dataMenu .pop button').forEach(b => b.addEventListener('click', () => { $('#dataMenu').open = false; }));
@@ -299,7 +346,7 @@
   // 更新：保存済みのデータを読み直して、表示中のタブを描き直す（日付が変わっていれば引き落としの確認も出す）
   $('#btnRefresh').onclick = () => {
     const act = document.activeElement; if (act && act.blur) act.blur();   // 入力中の値を先に保存する
-    data = load(); render(); runDeduction(); say('更新しました');
+    data = load(); render(); backupNow(false).then(() => { runDeduction(); say('更新しました'); });
   };
 
   // ---------- 全体 ----------
@@ -310,5 +357,5 @@
   });
   function render() { ui.tab === 'inventory' ? renderInventory() : renderPartner(); }
   render();
-  runDeduction();
+  backupNow(false).then(runDeduction);
 })();

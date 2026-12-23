@@ -18,21 +18,26 @@
     <details class="menu" id="dataMenu">
       <summary>データ操作</summary>
       <div class="pop">
-        <button id="btnCsv">在庫CSV取込</button>
-        <button id="btnPCsv">取引先CSV取込</button>
-        <button id="btnExport">CSV書き出し（バックアップ）</button>
+        <button id="btnCsv">在庫Excel取込</button>
+        <button id="btnPCsv">取引先Excel取込</button>
+        <hr>
+        <button id="btnFolder">バックアップ先フォルダを選ぶ</button>
+        <button id="btnRestore">バックアップ履歴から戻す</button>
         <hr>
         <button id="btnUndo" class="danger">直前の引き落としを取り消す</button>
       </div>
     </details>
-    <input type="file" id="fileCsv" accept=".csv,.txt" multiple hidden>
-    <input type="file" id="filePCsv" accept=".csv,.txt" multiple hidden>
+    <input type="file" id="fileCsv" accept=".xlsx,.xls" multiple hidden>
+    <input type="file" id="filePCsv" accept=".xlsx,.xls" multiple hidden>
   </div>
 </header>
 <div id="status" role="status"></div>
+<div id="bk" hidden><span id="bkMsg"></span> <button id="bkBtn" type="button" class="sm"></button></div>
 <main id="view"></main>
 <dialog id="dlg"></dialog>
+<script src="vendor/xlsx.full.min.js"></script>
 <script src="logic.js"></script>
+<script src="backup.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
